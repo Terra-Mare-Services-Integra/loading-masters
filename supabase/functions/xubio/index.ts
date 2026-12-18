@@ -8,6 +8,7 @@
 // - "enviar-presupuesto": crea (o actualiza) en Xubio el presupuesto de una proforma emitida.
 // - "pdf-presupuesto": devuelve el PDF del presupuesto (base64).
 // - "estado-presupuesto": pasa el presupuesto a aprobado, rechazado o facturado.
+// - "buscar-factura": facturas de venta a VMOS en Xubio desde la proforma, para completar N° y fecha.
 // - "alta-ventas": vista previa (o, con confirmar, alta) del cliente y los productos de venta del contrato.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -534,6 +535,65 @@ async function altaVentas(items: { codigo: string; descripcion: string }[], conf
   return { creado: true, cliente, productos: prods.map((p) => ({ item: p.item, estado: p.estado, id: p.id, nombre: p.nombre, codigo: p.codigo })) };
 }
 
+// ─── Factura de venta de una facturación ────────────────────────────────────────────────────────
+// La factura se hace a mano en Xubio (convirtiendo el presupuesto). Acá se buscan las facturas a
+// VMOS desde el inicio del período y se marcan las que coinciden con su total con IVA o la nombran.
+const TIPOS_FACTURA: Record<number, string> = { 1: 'Factura', 10: 'Factura de Crédito MiPyME' };
+
+async function buscarFactura(certificacionId: string) {
+  const { cfg } = await configVentas();
+  if (!cfg.cliente?.id) throw new Error('Falta configurar el cliente de Xubio');
+  const { data: pfs, error } = await db.from('proformas').select('id, numero, total, emitida_at, estado')
+    .eq('certificacion_id', certificacionId).neq('estado', 'anulada');
+  if (error) throw error;
+  if (!pfs?.length) throw new Error('Esta facturación no tiene proformas emitidas');
+  const { data: presus } = await db.from('xubio_presupuestos').select('proforma_id, numero').in('proforma_id', pfs.map((p) => p.id));
+  // Facturas ya asignadas a otra facturación: no se ofrecen.
+  const { data: otras } = await db.from('certificaciones').select('factura_numero').neq('id', certificacionId).not('factura_numero', 'is', null);
+  const usadas = new Set((otras ?? []).map((o) => String(o.factura_numero).trim()));
+
+  // Desde el inicio del período: la factura pudo salir de una proforma anterior (anulada o reemplazada).
+  const { data: cert } = await db.from('certificaciones').select('desde').eq('id', certificacionId).single();
+  const desde = cert?.desde ?? pfs.map((p) => p.emitida_at.slice(0, 10)).sort()[0];
+  const tk = await token();
+  const todas: any[] = [];
+  for (let pagina = 1; pagina <= 10; pagina++) {
+    const r = await xubio(tk, `/v2/comprobanteVentaBean?fechaDesde=${desde}&pagina=${pagina}&limitePagina=100`);
+    const regs = lista(r?.registros ?? r);
+    todas.push(...regs);
+    if (regs.length < 100) break;
+  }
+  const textos = [...pfs.map((p) => p.numero), ...(presus ?? []).map((p) => p.numero).filter(Boolean)];
+  const candidatas = todas
+    // Administración puede facturar a otro registro del mismo cliente (por ejemplo "RIGI - VMOS S. A."):
+    // se aceptan el cliente configurado y cualquiera cuyo nombre diga VMOS.
+    .filter((c) => TIPOS_FACTURA[Number(c.tipo)])
+    .filter((c) => Number(c.cliente?.ID ?? c.cliente?.id) === Number(cfg.cliente.id) || /vmos/i.test(nombre(c.cliente) ?? ''))
+    .map((c) => {
+      const total = Number(c.importetotal ?? 0);
+      const coincide = pfs.find((p) => Math.abs(Number(p.total) - total) <= 1);
+      const nombra = textos.find((t) => String(c.descripcion ?? '').includes(t));
+      return {
+        transaccionId: c.transaccionid ?? null,
+        numero: c.numeroDocumento ?? '',
+        cliente: nombre(c.cliente),
+        tipo: TIPOS_FACTURA[Number(c.tipo)],
+        fecha: String(c.fecha ?? '').slice(0, 10),
+        fechaVto: c.fechaVto ? String(c.fechaVto).slice(0, 10) : null,
+        total,
+        gravado: c.importeGravado ?? null,
+        cae: c.CAE ?? null,
+        descripcion: c.descripcion ?? null,
+        coincideTotal: coincide?.numero ?? null,
+        nombraProforma: nombra ?? null,
+        usada: usadas.has(String(c.numeroDocumento ?? '').trim()),
+      };
+    })
+    .filter((c) => !c.usada)
+    .sort((a, b) => Number(!!b.coincideTotal) + Number(!!b.nombraProforma) - Number(!!a.coincideTotal) - Number(!!a.nombraProforma) || b.fecha.localeCompare(a.fecha));
+  return { desde, revisadas: todas.length, candidatas };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -550,7 +610,7 @@ Deno.serve(async (req) => {
     if (error || !autorizado) return responder({ error: 'No autorizado' }, 403);
 
     const { data: { user } } = await usuario.auth.getUser();
-    const { accion = 'diagnostico', desde, hasta, proformaId, estado, items, confirmar, modeloProductoId } = cuerpo;
+    const { accion = 'diagnostico', desde, hasta, proformaId, certificacionId, estado, items, confirmar, modeloProductoId } = cuerpo;
     const hoy = new Date();
     const hace90 = new Date(hoy.getTime() - 90 * 864e5);
     if (accion === 'diagnostico') return responder(await diagnostico(desde ?? fechaIso(hace90), hasta ?? fechaIso(hoy)));
@@ -559,6 +619,7 @@ Deno.serve(async (req) => {
     if (accion === 'enviar-presupuesto') return responder(await enviarPresupuesto(proformaId, user?.email ?? null));
     if (accion === 'pdf-presupuesto') return responder(await pdfPresupuesto(proformaId));
     if (accion === 'estado-presupuesto') return responder(await estadoPresupuesto(proformaId, estado));
+    if (accion === 'buscar-factura') return responder(await buscarFactura(certificacionId));
     if (accion === 'alta-ventas') return responder(await altaVentas(items, confirmar === true, user?.email ?? null, modeloProductoId));
     return responder({ error: `Acción desconocida: ${accion}` }, 400);
   } catch (e) {

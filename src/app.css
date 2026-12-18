@@ -251,6 +251,9 @@ td.con-origen input{ cursor:text; }
 .mes-monto{ margin-top:auto; font-size:13px; font-weight:500; color:var(--tm-blue-deep); }
 .mes-monto.proyectado{ color:var(--text-muted); font-style:italic; font-weight:400; }
 .factura-cobro{ margin-top:16px; padding-top:16px; border-top:1px solid var(--border-subtle); align-items:flex-end; }
+.buscar-factura{ margin-top:12px; display:flex; flex-direction:column; gap:8px; align-items:flex-start; }
+.buscar-factura .tabla-scroll{ width:100%; }
+.buscar-factura .chip{ margin-right:4px; }
 .estado-mes{ display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; align-self:center; }
 .estado-mes.verde{ color:#1E7A5B; } .estado-mes.amarilla{ color:#A07015; } .estado-mes.gris{ color:var(--text-muted); }
 

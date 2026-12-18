@@ -534,6 +534,10 @@ function Facturacion({ id, onCambioResumen }) {
             {carga.cobradaEl ? 'Facturado y cobrado' : carga.facturaEmitidaEl ? 'Facturado, falta cobrar' : 'Sin facturar'}
           </span>
         </div>
+        {proformas.some((p) => p.estado !== 'anulada') && (
+          <BuscarFacturaXubio certificacionId={id} actual={carga.facturaNumero}
+            onElegir={(f) => set({ facturaNumero: f.numero, facturaEmitidaEl: f.fecha })} />
+        )}
         {!periodoValido && <p className="aviso error">El fin tiene que ser igual o posterior al inicio.</p>}
       </section>
 
@@ -890,6 +894,62 @@ function Acciones({ carga, feriados, onEmitir, onImportar, onLimpiar }) {
       <button type="button" className="terciario" onClick={() => { if (confirm('¿Borrar los factores, reembolsables y observaciones de esta facturación?')) onLimpiar(); }}>Limpiar carga</button>
       {aviso && <span className="aviso">{aviso}</span>}
     </section>
+  );
+}
+
+// Busca en Xubio la factura de venta hecha a partir de la proforma y completa N° y fecha de emisión.
+function BuscarFacturaXubio({ certificacionId, actual, onElegir }) {
+  const [res, setRes] = useState(null);
+  const [buscando, setBuscando] = useState(false);
+  const [error, setError] = useState('');
+  async function buscar() {
+    setBuscando(true);
+    setError('');
+    try {
+      setRes(await db.buscarFacturaXubio(certificacionId));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBuscando(false);
+    }
+  }
+  return (
+    <div className="buscar-factura">
+      <button type="button" className="secundario chico" onClick={buscar} disabled={buscando}>
+        {buscando ? 'Buscando en Xubio…' : 'Buscar factura en Xubio'}
+      </button>
+      {error && <span className="aviso error">Error: {error}</span>}
+      {res && !res.candidatas.length && (
+        <span className="aviso">No hay facturas a VMOS en Xubio desde el {fecha(res.desde)} ({res.revisadas} comprobantes revisados).</span>
+      )}
+      {res && res.candidatas.length > 0 && (
+        <div className="tabla-scroll">
+          <table className="tabla-tarjetas">
+            <thead><tr><th>Factura</th><th>Fecha</th><th className="n">Sin IVA</th><th className="n">Con IVA</th><th>Coincide</th><th /></tr></thead>
+            <tbody>
+              {res.candidatas.map((f) => (
+                <tr key={f.transaccionId ?? f.numero}>
+                  <td data-label="Factura" className="mono">{f.numero}<span className="ayuda"> · {f.tipo} · {f.cliente}{f.cae ? '' : ' · sin CAE'}</span></td>
+                  <td data-label="Fecha" className="mono">{fecha(f.fecha)}</td>
+                  <td data-label="Sin IVA" className="n mono">{f.gravado != null ? pesos(Number(f.gravado)) : '—'}</td>
+                  <td data-label="Con IVA" className="n mono">{pesos(f.total)}</td>
+                  <td data-label="Coincide">
+                    {f.coincideTotal && <span className="chip">Total de {f.coincideTotal}</span>}
+                    {f.nombraProforma && <span className="chip">Nombra {f.nombraProforma}</span>}
+                    {!f.coincideTotal && !f.nombraProforma && <span className="ayuda">No coincide</span>}
+                  </td>
+                  <td data-label="" className="n">
+                    {actual === f.numero
+                      ? <span className="ayuda">Cargada</span>
+                      : <button type="button" className="chico" onClick={() => { onElegir(f); setRes(null); }}>Usar esta</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
   );
 }
 
