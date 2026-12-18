@@ -937,14 +937,15 @@ function Historial({ proformas, onCambio }) {
       <div className="overline">Proformas emitidas</div>
       <div className="tabla-scroll">
       <table className="tabla-tarjetas">
-        <thead><tr><th>Emitida</th><th>Número</th><th>Por</th><th className="n">Total</th><th>Estado</th><th /></tr></thead>
+        <thead><tr><th>Emitida</th><th>Número</th><th>Por</th><th className="n">Sin IVA</th><th className="n">Con IVA</th><th>Estado</th><th /></tr></thead>
         <tbody>
           {visibles.map((p) => (
             <tr key={p.id} className={`proforma-${p.estado}`}>
               <td data-label="Emitida" className="mono">{hora.format(new Date(p.emitida_at))}</td>
               <td data-label="Número" className="mono">{p.numero}</td>
               <td data-label="Por">{p.emitida_por}</td>
-              <td data-label="Total" className="n mono">{pesos(Number(p.total))}</td>
+              <td data-label="Sin IVA" className="n mono">{pesos(Number(p.subtotal))}</td>
+              <td data-label="Con IVA" className="n mono">{pesos(Number(p.total))}</td>
               <td data-label="Estado">
                 <span className={`chip proforma-chip-${p.estado}`}>{ESTADO_PROFORMA[p.estado]}</span>
                 <span className="ayuda">

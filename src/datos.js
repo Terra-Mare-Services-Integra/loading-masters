@@ -97,7 +97,7 @@ export async function registrarProforma(certificacionId, proforma) {
         subtotal: proforma.subtotal,
         total: proforma.total,
       })
-      .select('id, numero, total, emitida_at, emitida_por, datos, estado, enviada_el, reemplazada_por, motivo_anulacion, estado_at, estado_por')
+      .select('id, numero, subtotal, total, emitida_at, emitida_por, datos, estado, enviada_el, reemplazada_por, motivo_anulacion, estado_at, estado_por')
       .single(),
   );
 }
@@ -106,7 +106,7 @@ export async function leerProformas(certificacionId) {
   return ok(
     await supabase
       .from('proformas')
-      .select('id, numero, total, emitida_at, emitida_por, datos, estado, enviada_el, reemplazada_por, motivo_anulacion, estado_at, estado_por')
+      .select('id, numero, subtotal, total, emitida_at, emitida_por, datos, estado, enviada_el, reemplazada_por, motivo_anulacion, estado_at, estado_por')
       .eq('certificacion_id', certificacionId)
       .order('emitida_at', { ascending: false }),
   );
