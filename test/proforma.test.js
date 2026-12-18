@@ -29,9 +29,9 @@ test('comprimir tramos es el inverso de expandir', () => {
 
 test('proforma de noviembre: neto, IVA, total y fechas', () => {
   const p = armarProforma(NOVIEMBRE);
-  assert.equal(p.subtotal, 127_713_395.57);
-  assert.equal(p.ivaImporte, 26_819_813.07);
-  assert.equal(p.total, 154_533_208.64);
+  assert.equal(p.subtotal, 128_426_878.22);
+  assert.equal(p.ivaImporte, 26_969_644.43);
+  assert.equal(p.total, 155_396_522.65);
   assert.equal(p.fechaEmision, '2026-11-20');
   assert.equal(p.calendario.factura, '2026-11-27');
   assert.equal(p.calendario.vencimientoPago, '2026-12-27');
@@ -47,7 +47,7 @@ test('el HTML trae nombre, período, importes y una fila por día', () => {
   const html = renderProforma(armarProforma(NOVIEMBRE));
   assert.match(html, /Facturar noviembre\./);
   assert.match(html, /26\/10\/2026 – 30\/11\/2026/);
-  assert.match(html, /\$ 127\.713\.395,57/);
-  assert.match(html, /0,895/);
+  assert.match(html, /\$ 128\.426\.878,22/);
+  assert.match(html, /<td class="n">0,90<\/td>/);
   assert.equal(html.match(/<td class="f">/g).length, 36);
 });

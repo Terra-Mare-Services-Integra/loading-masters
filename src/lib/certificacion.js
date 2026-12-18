@@ -2,9 +2,9 @@ import { CONTRATO_VMOS } from './contrato.js';
 import { parse, rangoDias, sumarDias, sumarDiasHabiles } from './fechas.js';
 
 const redondear = (x) => Math.round(x * 100) / 100;
-// El sistema de VMOS acepta los meses equivalentes con 3 decimales: el importe se calcula con ese
+// El sistema de VMOS acepta los meses equivalentes con 2 decimales (antes 3; cambio pedido por VMOS en dic-2026): el importe se calcula con ese
 // número redondeado, para que precio × meses equivalentes coincida exacto con lo que carga VMOS.
-export const DECIMALES_MESES = 3;
+export const DECIMALES_MESES = 2;
 export const redondearMeses = (x) => Math.round(x * 10 ** DECIMALES_MESES) / 10 ** DECIMALES_MESES;
 
 // Período que cierra en el mes `mesCierre` ('YYYY-MM'): del 21 del mes anterior al 20.
@@ -76,7 +76,7 @@ export function certificar({ periodo, factores, reembolsables = {}, precios = {}
     // Meses equivalentes: suma de factor / días del mes de cada fecha.
     const fraccion = (d) => d.factor / (divisor ?? diasDelMes(d.fecha));
     // Los días se agrupan por precio vigente (cambia si rige un ajuste en el período); cada tramo
-    // redondea sus meses equivalentes a 3 decimales y se valoriza a su precio.
+    // redondea sus meses equivalentes a DECIMALES_MESES decimales y se valoriza a su precio.
     const preciosDistintos = [...new Set(porDia.map((d) => d.precio))];
     const tramos = preciosDistintos.map((precio) => {
       const meses = redondearMeses(porDia.filter((d) => d.precio === precio).reduce((s, d) => s + fraccion(d), 0));
